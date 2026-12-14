@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://raw.githubusercontent.com https://api.github.com; img-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M-Lib Release Signing</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <h1 class="brand" id="page-title">M-Lib Release Signing</h1>
+      <div class="controls">
+        <button type="button" class="chip-btn" id="lang-btn">DA</button>
+        <button type="button" class="chip-btn" id="theme-btn">Light</button>
+      </div>
+    </header>
+
+    <div id="status-banner" class="alert hidden" role="status"></div>
+
+    <section id="summary-card" class="card hidden">
+      <h2 id="release-heading">Release</h2>
+      <div class="big-metric" id="release-value"></div>
+
+      <h2 id="fp-heading">Release fingerprint</h2>
+      <p class="muted" id="fp-help">Compare this fingerprint with the one in the Brain's Telegram message before you sign.</p>
+      <div class="fingerprint" id="fingerprint-value"></div>
+
+      <a id="compare-link" class="link-row hidden" target="_blank" rel="noopener noreferrer"></a>
+    </section>
+
+    <div id="laptop-removed-notice" class="alert alert-info hidden" role="status"></div>
+
+    <section id="pin-warning-card" class="alert alert-warn hidden">
+      <div id="pin-warning-title"></div>
+      <p class="muted" id="pin-warning-details"></p>
+      <label class="check-row" for="pin-change-checkbox">
+        <input type="checkbox" id="pin-change-checkbox">
+        <span id="pin-change-label"></span>
+      </label>
+    </section>
+
+    <section id="files-card" class="card hidden">
+      <h2 id="files-heading">Files to sign (4)</h2>
+      <ul class="file-list" id="file-list"></ul>
+    </section>
+
+    <section id="action-card" class="card hidden">
+      <label class="check-row" for="fingerprint-checkbox">
+        <input type="checkbox" id="fingerprint-checkbox">
+        <span id="fingerprint-check-label">The fingerprint is the same</span>
+      </label>
+      <button type="button" class="btn btn-primary" id="sign-btn" disabled>Sign release with passkey</button>
+    </section>
+
+    <section id="output-card" class="card hidden">
+      <h2 id="output-heading">Signed manifest.passkey.json</h2>
+      <p class="muted" id="output-help">Verified locally with WebCrypto and all M-Lib rules. Save it to GitHub using your own GitHub login, or copy the JSON as a fallback.</p>
+      <a id="save-github-btn" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Save to GitHub</a>
+      <button type="button" class="btn btn-secondary" id="copy-btn">Copy JSON</button>
+      <pre class="code-block" id="signature-json"></pre>
+    </section>
+  </main>
+
+  <script src="shared.js" defer></script>
+  <script src="sign.js" defer></script>
+</body>
+</html>
