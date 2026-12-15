@@ -12,11 +12,8 @@
       pageTitle: 'M-Lib Release Signing',
       releaseHeading: 'Release',
       fpHeading: 'Release fingerprint',
-      fpHelp:
-        "Compare this fingerprint with the one in the Brain's Telegram message before you sign. A link alone proves nothing (GitHub also serves fork commits under this repo name) — only the fingerprint from the Telegram message counts.",
+      fpHelp: 'Compare all 24 characters with the independent review report AND with the Brain\'s Telegram message. Sign only if all three are the same. The link, the old release number and a missing red warning prove nothing: they come from the release repository.',
       filesHeading: 'Files to sign (4)',
-      compareLink: (oldSha, newSha) => `Compare on GitHub (${oldSha.slice(0, 7)}...${newSha.slice(0, 7)})`,
-      commitLink: (newSha) => `View commit on GitHub (${newSha.slice(0, 7)})`,
       laptopRemovedNotice: 'Notice: the laptop key is removed in this release.',
       pinWarnTitle: 'WARNING: Signing keys changed!',
       pinWarnDetails: (changed) => `Changed pins: ${changed.join(', ')}. Only proceed if you intentionally planned a key change.`,
@@ -47,6 +44,7 @@
       errNoWebAuthn: 'Refused: this browser does not support WebAuthn passkeys.',
       errFetchFailed: (file, detail) => `Refused: could not download ${file} from GitHub (${detail}).`,
       errFileTooLarge: (file) => `Refused: ${file} exceeds the 1 MB size limit.`,
+      errLatestUnsigned: 'Refused: the last release named in signed/latest.json was not signed by you.',
       errLatestInvalid: 'Refused: signed/latest.json is missing or invalid.',
       errBadRelease: 'Refused: ENGINE_RELEASE is missing or invalid in mlib_engine.py.',
       errReleaseJump: (oldRel, newRel) => `Refused: the release number jumps from ${oldRel} to ${newRel}. A far too high number can never be taken back.`,
@@ -64,11 +62,8 @@
       pageTitle: 'M-Lib Udgivelsessignering',
       releaseHeading: 'Udgivelse',
       fpHeading: 'Udgivelses-fingeraftryk',
-      fpHelp:
-        'Sammenlign dette fingeraftryk med det i Hjernens Telegram-besked, før du signerer. Et link alene beviser intet (GitHub viser også fork-commits under dette repo-navn) — kun fingeraftrykket fra Telegram-beskeden tæller.',
+      fpHelp: 'Sammenlign alle 24 tegn med den uafhængige gennemgang OG med Telegram-beskeden fra Hjernen. Signér kun, hvis alle tre er ens. Linket, det gamle udgivelsesnummer og en manglende rød advarsel beviser intet: de kommer fra udgivelses-repoet.',
       filesHeading: 'Filer der signeres (4)',
-      compareLink: (oldSha, newSha) => `Sammenlign på GitHub (${oldSha.slice(0, 7)}...${newSha.slice(0, 7)})`,
-      commitLink: (newSha) => `Vis commit på GitHub (${newSha.slice(0, 7)})`,
       laptopRemovedNotice: 'Bemærk: laptop-nøglen er fjernet i denne udgivelse.',
       pinWarnTitle: 'ADVARSEL: Signeringsnøgler er ændret!',
       pinWarnDetails: (changed) => `Ændrede pins: ${changed.join(', ')}. Fortsæt kun hvis nøgleændringen er planlagt.`,
@@ -99,6 +94,7 @@
       errNoWebAuthn: 'Afvist: denne browser understøtter ikke WebAuthn-passkeys.',
       errFetchFailed: (file, detail) => `Afvist: kunne ikke hente ${file} fra GitHub (${detail}).`,
       errFileTooLarge: (file) => `Afvist: ${file} er større end grænsen på 1 MB.`,
+      errLatestUnsigned: 'Afvist: den seneste udgivelse i signed/latest.json er ikke signeret af dig.',
       errLatestInvalid: 'Afvist: signed/latest.json mangler eller er ugyldig.',
       errBadRelease: 'Afvist: ENGINE_RELEASE mangler eller er ugyldig i mlib_engine.py.',
       errReleaseJump: (oldRel, newRel) => `Afvist: udgivelsesnummeret springer fra ${oldRel} til ${newRel}. Et alt for højt nummer kan aldrig tages tilbage.`,
@@ -133,7 +129,6 @@
     fpHeading: document.getElementById('fp-heading'),
     fpHelp: document.getElementById('fp-help'),
     fpValue: document.getElementById('fingerprint-value'),
-    compareLink: document.getElementById('compare-link'),
     laptopRemovedNotice: document.getElementById('laptop-removed-notice'),
     pinWarningCard: document.getElementById('pin-warning-card'),
     pinWarningTitle: document.getElementById('pin-warning-title'),
@@ -232,11 +227,6 @@
     if (state) {
       els.releaseValue.textContent = `${state.oldRelease} \u2192 ${state.newRelease}`;
       els.fpValue.textContent = S.formatFingerprintRows(state.version, 3);
-      if (state.lastCommit) {
-        els.compareLink.textContent = d.compareLink(state.lastCommit, state.commit);
-      } else {
-        els.compareLink.textContent = d.commitLink(state.commit);
-      }
       if (state.changedPins.length > 0) {
         els.pinWarningDetails.textContent = d.pinWarnDetails(state.changedPins);
       }
@@ -306,7 +296,7 @@
     } catch {
       return null;
     }
-    const obj = S.parseStrictJsonObject(text, { integerOnlyKeys: new Set(['v', 'release']) });
+    const obj = S.parseStrictJsonObject(text, { integerOnlyKeys: new Set(['v', 'release', 'format']) });
     if (!obj || obj.v !== 1) return null;
     if (typeof obj.release !== 'number' || !Number.isInteger(obj.release) || obj.release < 1 || obj.release > S.MAX_RELEASE) {
       return null;
@@ -320,6 +310,7 @@
     if (!validPk) return null;
     return {
       release: obj.release,
+      manifest: obj.manifest,
       commit,
       pins: {
         ed25519PublicKey: edKey,
@@ -370,7 +361,6 @@
     els.filesCard.classList.add('hidden');
     els.actionCard.classList.add('hidden');
     els.outputCard.classList.add('hidden');
-    els.compareLink.classList.add('hidden');
     els.fileList.textContent = '';
     els.signatureJson.textContent = '';
   }
@@ -402,6 +392,18 @@
     const latest = validateLatestJson(latestBytes);
     if (!latest) {
       showBanner('danger', (d) => d.errLatestInvalid);
+      return;
+    }
+
+    // The old release number and passkey come from the release repository. They only count when the
+    // laptop key or that passkey signed them, so nobody can invent an old release number.
+    const signedLast = await S.verifyManifestV2(latest.manifest, {
+      ed25519PublicKey: S.LAPTOP_PUBLIC_KEY,
+      passkeyPins: latest.pins.passkeyPins,
+    });
+    if (seq !== loadSeq) return;
+    if (!signedLast.valid || signedLast.release !== latest.release) {
+      showBanner('danger', (d) => d.errLatestUnsigned);
       return;
     }
 
@@ -462,7 +464,6 @@
 
     state = {
       commit,
-      lastCommit: latest.commit,
       oldRelease: latest.release,
       newRelease,
       manifestFiles,
@@ -479,12 +480,8 @@
     els.filesCard.classList.remove('hidden');
     els.actionCard.classList.remove('hidden');
 
-    if (state.lastCommit) {
-      els.compareLink.href = `https://github.com/${S.RELEASE_REPO}/compare/${state.lastCommit}...${state.commit}`;
-    } else {
-      els.compareLink.href = `https://github.com/${S.RELEASE_REPO}/commit/${state.commit}`;
-    }
-    els.compareLink.classList.remove('hidden');
+    // No link to a comparison on GitHub: its starting point would come from the release repository,
+    // which could choose one that hides a change.
 
     if (laptopRemoved) {
       els.laptopRemovedNotice.classList.remove('hidden');

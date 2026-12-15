@@ -373,11 +373,60 @@
     return matches.length === 1 ? matches[0] : null;
   }
 
+  // Writes to a pin or to ENGINE_RELEASE outside its one plain line, and the Python tools for writing
+  // a name indirectly. Helps the owner notice a key change; it is no proof that there is none,
+  // because code can always be written differently. The proof is the reviewed fingerprint.
+  const PIN_NAMES = '(?:ENGINE_RELEASE|MANIFEST_PUBLIC_KEY|PASSKEY_(?:RP_ID|ORIGIN|CREDENTIAL_ID|PUBLIC_KEY))';
+  const PIN_LINE_RE = new RegExp(`^${PIN_NAMES}[ \\t]*=[ \\t]*(?:"[^"\\n]*"|[0-9]+)[ \\t]*$`, 'gm');
+  const PIN_WRITE_RES = [
+    new RegExp(`\\b${PIN_NAMES}[\\s)\\]]*(?::[^=\\n]*)?(?:[-+*/|&^%@:]|//|\\*\\*|<<|>>)?=(?!=)`), // assignment or keyword argument
+    new RegExp(`["']${PIN_NAMES}["']`), // the name as text
+    new RegExp(`\\b(?:global|nonlocal|del|as|for|import)\\b[^\\n]*\\b${PIN_NAMES}\\b`),
+    new RegExp(`\\b(?:def|class)\\s+${PIN_NAMES}\\b|\\bimport\\s*\\*`),
+    new RegExp(`^[\\w\\s,()*.[\\]]*\\b${PIN_NAMES}\\s*,[\\w\\s,()*.[\\]]*=(?!=)`, 'm'), // a, PIN, b = ...
+    /(?<![\w.])(?:exec|eval|globals|locals|vars|setattr|delattr|__import__|compile)\s*\(/,
+    /\b(?:__dict__|__builtins__|importlib|setattr|__setattr__|f_globals)\b|\bsys\s*\.\s*modules\b/,
+    // Python reaching its own variables: frames, function globals and defaults, the interpreter itself
+    /\b(?:inspect|ctypes|gc|builtins|currentframe|_getframe|f_locals|f_back|tb_frame|gi_frame|cr_frame|ag_frame|__globals__|__defaults__|__kwdefaults__|__code__|__closure__)\b/,
+  ];
+
+  // A pin name may only appear on its own plain line or on one of these lines, exactly as they are in the
+  // reviewed engine/mlib_engine.py (where the engine reads the pins). Any other line with a pin name is
+  // refused, whatever Python it is: a pattern list can always be dodged, a fixed list of lines cannot.
+  // A `match` statement could turn a dict line into a write, and a line ending in a backslash could
+  // join lines in ways this check does not see, so both are refused too. If mlib_engine.py changes one
+  // of these lines, change it here as well (tests/server/signing-page.test.js checks that they agree).
+  const PIN_READ_LINES = new Set([
+    "_ENGINE_RELEASE_LINE_RE = re.compile(r\"ENGINE_RELEASE[ \\t]*=[ \\t]*([1-9][0-9]{0,9})[ \\t]*\")",
+    "        if re.match(r\"^[ \\t]*ENGINE_RELEASE\\b\", line):",
+    "def verify_manifest_v2(manifest, public_key=MANIFEST_PUBLIC_KEY, passkey_pins=None):",
+    "        \"rpId\": PASSKEY_RP_ID,",
+    "        \"origin\": PASSKEY_ORIGIN,",
+    "        \"credentialId\": PASSKEY_CREDENTIAL_ID,",
+    "        \"publicKey\": PASSKEY_PUBLIC_KEY,",
+    "def update_files(client, app_dir, public_key=MANIFEST_PUBLIC_KEY, passkey_pins=None, current_release=ENGINE_RELEASE):",
+    "                \"Refusing engine downgrade: manifest release %s is lower than minimum allowed ENGINE_RELEASE %s (running=%s, disk=%s)\",",
+    "                    \"Engine file ENGINE_RELEASE (%s) disagrees with manifest release (%s); refusing\",",
+    "                    \"Downloaded mlib_engine.py ENGINE_RELEASE (%s) disagrees with manifest release (%s); refusing to replace any files\","
+  ]);
+  const PIN_USE_RE = new RegExp(`(?<![\\w.])${PIN_NAMES}(?!\\w)`);
+
+  function hasUnexpectedPinUse(rest) {
+    return rest.split('\n').some(
+      (line) => (PIN_USE_RE.test(line) && !PIN_READ_LINES.has(line)) || /^\s*(?:match|case)\b/.test(line) || /\\$/.test(line)
+    );
+  }
+
+  function hasHiddenPinWrite(source) {
+    const rest = source.replace(PIN_LINE_RE, '');
+    return PIN_WRITE_RES.some((re) => re.test(rest)) || hasUnexpectedPinUse(rest);
+  }
+
   function extractPinsFromEngineSource(source) {
     if (typeof source !== 'string') return null;
     const norm = source.replace(/\r\n/g, '\n');
     // Python also breaks lines at a lone carriage return, so code could hide behind a pin.
-    if (/[^\t\n\x20-\x7e]/.test(norm)) return null;
+    if (/[^\t\n\x20-\x7e]/.test(norm) || hasHiddenPinWrite(norm)) return null;
     const readStr = (name, { optional = false } = {}) => {
       const hasDecl = new RegExp(`^[ \\t]*${name}\\b`, 'm').test(norm);
       if (!hasDecl) return optional ? '' : null;

@@ -16,7 +16,7 @@
       retryTestBtn: 'Tap to finish test signature',
       fpHeading: 'Enrolment fingerprint',
       fpHelp:
-        'Send the JSON block below, then read out this fingerprint separately (for example over voice or another channel).',
+        'Send the JSON block below, then read out this fingerprint separately (for example over voice or another channel). Write it on paper and check the paper against the screen before you close this page: it is shown only here.',
       jsonHeading: 'Enrolment block (JSON)',
       copyBtn: 'Copy enrolment block',
       copied: 'Copied to clipboard.',
@@ -44,7 +44,7 @@
       errTestFailed: (code, reason) =>
         `Refused: your phone broke rule "${code}" during the test signature (${reason}). Do not pin this passkey.`,
       errCancelled: (msg) => `Enrolment did not finish: ${msg}`,
-      okDone: 'Passkey created and verified against every M-Lib rule. Copy the block and read out the fingerprint separately.',
+      okDone: 'Passkey created and verified against every M-Lib rule. Copy the block, read out the fingerprint separately, and write it on paper before you close this page.',
     },
     da: {
       pageTitle: 'M-Lib Passkey-tilmelding',
@@ -56,7 +56,7 @@
       retryTestBtn: 'Tryk for at fuldføre testsignatur',
       fpHeading: 'Tilmeldings-fingeraftryk',
       fpHelp:
-        'Send JSON-blokken herunder, og læs dette fingeraftryk op separat (for eksempel over tale eller en anden kanal).',
+        'Send JSON-blokken herunder, og læs dette fingeraftryk op separat (for eksempel over tale eller en anden kanal). Skriv det på papir, og tjek papiret mod skærmen, før du lukker siden: det vises kun her.',
       jsonHeading: 'Tilmeldingsblok (JSON)',
       copyBtn: 'Kopiér tilmeldingsblok',
       copied: 'Kopieret til udklipsholder.',
@@ -84,7 +84,7 @@
       errTestFailed: (code, reason) =>
         `Afvist: din telefon brød reglen "${code}" under testsignaturen (${reason}). Pin ikke denne passkey.`,
       errCancelled: (msg) => `Tilmeldingen blev ikke fuldført: ${msg}`,
-      okDone: 'Passkey oprettet og godkendt efter alle M-Libs regler. Kopiér blokken og læs fingeraftrykket op separat.',
+      okDone: 'Passkey oprettet og godkendt efter alle M-Libs regler. Kopiér blokken, læs fingeraftrykket op separat, og skriv det på papir, før du lukker siden.',
     },
   };
 
